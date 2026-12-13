@@ -1,0 +1,1318 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用配送、巡检、社区选址和代表样本四个例子理解平衡 k-means 与 k-medoids 的适用场景。">
+  <meta name="theme-color" content="#f6f7f1">
+  <title>其他应用场景 · 野火救援选址复现</title>
+  <style>:root {
+  color-scheme: light;
+  --page: #f6f7f1;
+  --white: #fff;
+  --ink: #142823;
+  --muted: #51665d;
+  --soft: #edf1e9;
+  --line: #d9e0d6;
+  --green: #1b493d;
+  --dark: #102e27;
+  --accent: #ad471f;
+  --radius: 17px;
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-synthesis: none;
+  scroll-behavior: smooth;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font-size: 1rem; line-height: 1.55; }
+button, select, input { font: inherit; }
+button { color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+a { color: var(--green); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+:is(button, select, a, input, canvas):focus-visible { outline: 3px solid #26725d; outline-offset: 3px; }
+.shell { width: min(100% - 7rem, 1300px); margin-inline: auto; }
+.topbar { border-bottom: 1px solid var(--line); background: #fbfcf8; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 18px; }
+.brand { color: var(--ink); font-weight: 750; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; font-size: .96rem; }
+.brand-mark { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 7px; background: var(--green); color: #e4eee2; }
+.brand-mark i { width: 15px; height: 15px; border: 1.5px solid currentColor; border-radius: 50%; position: relative; }
+.brand-mark i::before, .brand-mark i::after { content: ""; position: absolute; inset: 5.5px -3.5px auto; height: 1.5px; background: currentColor; }
+.brand-mark i::after { transform: rotate(90deg); background: #f1a871; }
+nav { display: flex; flex-wrap: wrap; gap: clamp(12px, 2.7vw, 34px); }
+nav a { text-decoration: none; color: var(--muted); font-size: .9rem; font-weight: 600; }
+nav a:hover { color: var(--accent); }
+
+.intro { display: flex; align-items: end; justify-content: space-between; gap: 30px; padding: 37px 0 29px; }
+.intro h1 { margin: 0; font-size: clamp(2.3rem, 4vw, 3.75rem); letter-spacing: -.045em; line-height: 1.13; font-weight: 800; }
+.intro p { margin: 12px 0 0; color: var(--muted); font-size: clamp(.98rem, 1.4vw, 1.125rem); max-width: 43rem; }
+.case-note { flex: none; display: grid; gap: 3px; padding: 3px 0 4px 17px; border-left: 3px solid #bc5d32; }
+.case-note strong { font-size: .94rem; }
+.case-note span { font-size: .86rem; color: var(--muted); }
+
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 25.5%, 340px); align-items: stretch; gap: 15px; }
+.map-card, .panel, .table-wrap { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); }
+.map-card { overflow: hidden; }
+.mapbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.segmented { display: inline-flex; align-items: stretch; gap: 3px; padding: 3px; background: var(--soft); border-radius: 9px; white-space: nowrap; }
+.segmented button { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 5px 11px; font-size: .88rem; font-weight: 650; color: #4a5c54; min-height: 32px; }
+.segmented button:hover { color: var(--green); background: #f8faf5; }
+.segmented button[aria-pressed="true"] { background: #fff; color: var(--ink); border-color: #d7e0d6; box-shadow: 0 1px 2px #112b1520; }
+.map-stage { position: relative; isolation: isolate; height: clamp(365px, 53vh, 515px); background: #294638; }
+canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
+canvas:focus-visible { outline-offset: -4px; outline-color: #f4dbaa; }
+.north, .scale { position: absolute; color: #f7f8ef; pointer-events: none; text-shadow: 0 1px 3px #112d20; }
+.north { top: 16px; right: 17px; display: grid; justify-items: center; font-size: .82rem; gap: 5px; }
+.north i { width: 12px; height: 20px; background: #f7f8ef; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
+.scale { bottom: 16px; left: 17px; display: grid; gap: 2px; font-size: .79rem; }
+.scale i { height: 5px; border: solid #f7f8ef; border-width: 0 1px 1px; width: 58px; }
+.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 9px 21px; min-height: 51px; padding: 11px 15px; color: var(--muted); font-size: .85rem; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.legend b { font-weight: 560; }
+.key { display: inline-block; }
+.key.spectrum { width: 25px; height: 8px; border-radius: 3px; background: linear-gradient(90deg, #75b6a8, #ffc567); }
+.key.ring { width: 13px; height: 13px; border-radius: 50%; border: 1px dashed #5f7b6d; }
+.key.fire, .key.star { color: #9c4327; font-style: normal; font-weight: 800; font-size: 1rem; line-height: 1rem; }
+.key.star { color: var(--ink); }
+.key.sector { width: 10px; height: 10px; border-radius: 50%; }
+.s1 { background: #cba7ef; }.s2 { background: #56c7b7; }.s3 { background: #f0bd68; }.s4 { background: #86baf3; }
+
+.panel { padding: 18px; min-width: 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.panel h2 { margin: 0; font-size: 1.24rem; font-weight: 760; letter-spacing: -.015em; }
+.subtle { background: transparent; padding: 4px 5px; border: 0; color: var(--green); font-size: .9rem; font-weight: 650; }
+.subtle:hover { text-decoration: underline; }
+.field { display: grid; gap: 6px; margin-bottom: 13px; }
+.field label, .field-label { font-size: .9rem; color: #435a51; font-weight: 650; }
+select { width: 100%; min-width: 0; padding: 9px 35px 9px 10px; border: 1px solid var(--line); border-radius: 8px; appearance: none; color: var(--ink); background: #fff; font-size: .9rem; font-weight: 600; }
+.field:has(select) { position: relative; }
+.field:has(select)::after { content: ""; position: absolute; bottom: 16px; right: 14px; width: 7px; height: 7px; border: solid var(--green); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); pointer-events: none; }
+.comparison { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--line); margin-top: 2px; padding: 11px 0; gap: 10px; }
+.comparison div { display: grid; gap: 1px; }
+.comparison div + div { padding-left: 11px; border-left: 1px solid var(--line); }
+.comparison span { font-size: .85rem; color: var(--muted); }
+.comparison strong { font-variant-numeric: tabular-nums; font-size: clamp(1.25rem, 2vw, 1.58rem); line-height: 1.32; letter-spacing: -.045em; color: var(--dark); white-space: nowrap; }
+.metric-note { min-height: 22px; font-size: .86rem; color: var(--accent); margin: 8px 0 13px; }
+.map-help { margin: 11px 0 0; color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.site-details { margin: 7px 0 0; }
+.site-details div { display: flex; justify-content: space-between; gap: 7px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .87rem; }
+.site-details dt { color: var(--muted); }
+.site-details dd { margin: 0; font-weight: 670; text-align: right; }
+.sector-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 9px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.sector-summary > div { display: flex; gap: 5px; align-items: center; background: var(--soft); border-radius: 5px; padding: 4px 6px; font-size: .8rem; white-space: nowrap; }
+.sector-summary strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.section { margin-top: 42px; scroll-margin-top: 16px; }
+.section-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px 24px; margin-bottom: 14px; }
+.section h2 { margin: 0; font-size: clamp(1.6rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -.025em; }
+.section-heading p { color: var(--muted); margin: 7px 0 0; font-size: .96rem; }
+.result-toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.table-wrap { overflow-x: auto; }
+.rank-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.small-table { min-width: 0; }
+table { border-collapse: collapse; width: 100%; min-width: 600px; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: 12px 15px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+thead th { background: #eef2eb; color: var(--muted); font-weight: 650; font-size: .9rem; }
+tbody th { font-size: .96rem; }
+tbody tr:last-child > * { border-bottom: 0; }
+.cycle-cell { width: 35%; }
+.cycle-value { display: flex; align-items: center; gap: 13px; }
+.cycle-value span { min-width: 3.2em; }
+.cycle-bar { width: min(46%, 155px); height: 7px; border-radius: 5px; background: #eef2e9; overflow: hidden; display: block; }
+.cycle-bar i { display: block; height: 100%; border-radius: inherit; background: #5e8d7c; }
+tr[data-mode="staging_closed"] .cycle-bar i { background: #c16d43; }
+.results-caption { margin: 10px 0 0; color: var(--muted); font-size: .85rem; }
+.method-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; gap: 12px; }
+.method-grid li { border-top: 2px solid #b2c8b9; padding: 12px 8px 0 0; }
+.method-icon { display: block; color: var(--accent); font-size: 1.5rem; line-height: 1; }
+.method-grid h3 { margin: 8px 0 4px; font-size: 1.06rem; }
+.method-grid p { margin: 0; color: var(--muted); font-size: .92rem; }
+.grouping { margin-top: 30px; scroll-margin-top: 15px; }
+.grouping-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.grouping-heading h3 { margin: 0; font-size: 1.44rem; letter-spacing: -.025em; }
+.grouping-heading p { margin: 3px 0 0; color: var(--muted); font-size: .9rem; }
+.grouping-heading a { font-size: .86rem; white-space: nowrap; }
+.grouping-grid { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 13px; align-items: start; }
+.process-sidebar { position: sticky; top: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: #edf2eb; }
+.process-sidebar-title, .process-case > span { display: block; padding-left: 1px; margin-bottom: 7px; color: var(--muted); font-size: .86rem; font-weight: 680; }
+.process-tabs { display: grid; gap: 6px; }
+.process-tabs button { display: flex; gap: 9px; align-items: center; padding: 9px 8px; background: #f9fbf7; border: 1px solid #dce7dd; border-radius: 8px; text-align: left; line-height: 1.3; }
+.process-tabs button > span:last-child { display: grid; gap: 3px; }
+.process-tabs strong { font-size: .91rem; white-space: nowrap; }
+.process-tabs small { font-size: .79rem; color: #4f675a; }
+.process-icon { flex: none; display: grid; place-content: center; width: 28px; height: 28px; border-radius: 6px; font-size: 1.05rem; background: #e0eadf; color: #26483b; }
+.process-tabs button:hover { border-color: #7b9a8a; }
+.process-tabs button[aria-selected="true"] { color: #f4fbf4; border-color: #25493d; background: #25493d; }
+.process-tabs button[aria-selected="true"] small { color: #dce9e0; }
+.process-tabs button[aria-selected="true"] .process-icon { color: #fff2d7; background: #40675a; }
+.process-case { margin-top: 13px; padding-top: 11px; border-top: 1px solid #d5e1d6; }
+.process-case .segmented { background: #e1eadf; width: 100%; }
+.process-case button { flex: 1; padding-inline: 6px; }
+.process-main { min-width: 0; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.process-player { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: #f7faf5; border-bottom: 1px solid var(--line); }
+.play-actions { display: inline-flex; gap: 6px; align-items: center; }
+.play-actions button { border-radius: 7px; padding: 5px 9px; min-height: 35px; font-size: .87rem; font-weight: 650; white-space: nowrap; }
+.play-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 68px; color: #fff; border: 1px solid #25493d; background: #25493d; }
+.play-action:hover { background: #15362c; }
+#process-play-icon { font-size: .68rem; }
+.frame-action { border: 1px solid var(--line); background: #fff; }
+.frame-action:hover:not(:disabled) { background: var(--soft); }
+.process-seek { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; }
+.process-seek input { flex: 1; min-width: 40px; height: 22px; accent-color: var(--green); cursor: pointer; }
+.process-seek output { min-width: 3.5em; font-size: .85rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.group-card { min-width: 0; padding: 13px 14px 15px; }
+.group-card h4 { margin: 0; font-size: 1.2rem; }
+.group-card header p { color: var(--muted); margin: 3px 0 10px; font-size: .89rem; }
+.group-steps { max-width: 100%; flex-wrap: wrap; }
+.group-steps button { padding-inline: 9px; }
+.group-plot { position: relative; height: clamp(370px, 59vh, 680px); margin-top: 10px; background: #203b32; border-radius: 9px; overflow: hidden; }
+.group-plot canvas { cursor: default; }
+.group-overlay { position: absolute; right: 8px; bottom: 8px; color: #edf3e8; background: #162f29e8; padding: 3px 7px; border-radius: 4px; font-size: .78rem; pointer-events: none; }
+.group-explanation { margin: 10px 0 8px; line-height: 1.55; min-height: 3em; color: var(--muted); font-size: .91rem; }
+.group-values { display: flex; gap: 5px 7px; flex-wrap: wrap; }
+.group-values span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 5px; background: var(--soft); font-size: .84rem; font-variant-numeric: tabular-nums; }
+.group-chip-color { width: 8px; height: 8px; border-radius: 50%; }
+.group-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 10rem)); gap: 7px; margin-top: 9px; }
+.group-fields .field { margin: 0; }
+.source-rail { display: flex; flex-wrap: wrap; gap: 18px; margin: 17px 0; font-size: .9rem; }
+.method { padding-bottom: 22px; }
+
+@media (max-width: 1050px) {
+  .shell { width: calc(100% - 3rem); }
+  .workspace { grid-template-columns: minmax(0, 1fr) 290px; }
+  .panel { padding: 15px; }
+  .legend { gap: 7px 13px; }
+}
+@media (max-width: 780px) {
+  .shell { width: calc(100% - 2rem); }
+  .intro { align-items: start; flex-direction: column; gap: 12px; padding: 28px 0 21px; }
+  .intro p { margin-top: 8px; }
+  .case-note { display: flex; align-items: baseline; gap: 8px 13px; padding-block: 1px; flex-wrap: wrap; }
+  .workspace { grid-template-columns: 1fr; gap: 10px; }
+  .map-stage { height: clamp(292px, 58vw, 420px); }
+  .section-heading { flex-wrap: wrap; align-items: start; }
+  .rank-layout { grid-template-columns: 1fr; }
+  .grouping-grid { grid-template-columns: 1fr; }
+  .process-sidebar { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; align-items: end; padding: 9px; }
+  .process-sidebar-title { grid-column: 1 / -1; margin-bottom: 0; }
+  .process-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .process-case { margin: 0; padding: 0; border: 0; }
+  .process-case > span { margin: 0 0 3px; }
+  .group-plot { height: clamp(340px, 74vw, 525px); }
+  .method-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 430px) {
+  .header-inner { min-height: 57px; gap: 9px; }
+  nav { gap: 10px; }
+  nav a { font-size: .79rem; }
+  .brand { gap: 6px; font-size: .82rem; white-space: nowrap; }
+  .brand-mark { width: 23px; height: 23px; }
+  .intro h1 { font-size: 2.1rem; }
+  .mapbar { padding: 9px 8px; gap: 6px; flex-wrap: wrap; }
+  .segmented button { padding-inline: 6px; font-size: .82rem; }
+  .legend { font-size: .79rem; }
+  .small-table :is(th, td) { padding-inline: 8px; font-size: .83rem; }
+  .process-sidebar { grid-template-columns: 1fr; gap: 7px; }
+  .process-case { display: flex; align-items: center; gap: 8px; }
+  .process-case > span { margin: 0; }
+  .process-case .segmented { width: auto; }
+  .process-player { flex-wrap: wrap; gap: 5px; }
+  .process-seek { flex-basis: 100%; }
+  .group-steps button { padding-inline: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto; } }
+
+.apps-nav [aria-current] { color: var(--accent); }
+.apps-page { padding-top: 36px; padding-bottom: 28px; }
+.apps-intro { padding-bottom: 23px; }
+.apps-intro h1 { margin: 0; max-width: 58rem; font-size: clamp(2.1rem, 4.5vw, 3.55rem); line-height: 1.14; letter-spacing: -.045em; }
+.apps-intro p { margin: 11px 0 14px; max-width: 51rem; color: var(--muted); font-size: 1.07rem; }
+.apps-jump { display: flex; flex-wrap: wrap; gap: 7px; }
+.apps-jump a { border: 1px solid #cbdace; border-radius: 6px; padding: 6px 10px; background: #edf2e9; text-decoration: none; font-weight: 660; font-size: .9rem; }
+.apps-jump a:hover { background: #e0eadf; }
+.scenario-lab { margin: 2px 0 29px; scroll-margin-top: 12px; }
+.lab-body h3 { margin: 0; font-size: 1.23rem; }
+.lab-settings { display: flex; gap: 8px 12px; align-items: end; flex-wrap: wrap; margin-top: 9px; }
+.lab-settings > div:first-child, .lab-settings > div:nth-child(2) { display: grid; gap: 4px; }
+.lab-settings label { color: var(--muted); font-size: .85rem; font-weight: 650; }
+.lab-settings input { width: 106px; min-height: 36px; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; color: var(--ink); background: #fff; }
+.lab-presets { display: flex; flex-wrap: wrap; gap: 5px; }
+.lab-presets button { min-height: 36px; padding: 5px 8px; font-size: .83rem; border: 1px solid #d6e2d8; border-radius: 7px; background: #eef4eb; }
+.lab-presets button:hover { background: #e2eee0; }
+.lab-metrics { margin: 9px 0 0; min-height: 1.4em; color: #9a451f; font-size: .9rem; font-weight: 670; }
+.lab-results { padding-top: 10px; }
+.lab-plot { position: relative; height: clamp(365px, 56vh, 590px); overflow: hidden; border-radius: 9px; background: #233c34; }
+.lab-plot canvas { cursor: default; }
+.lab-plot canvas[data-adding="true"] { cursor: crosshair; }
+.lab-map-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 7px; }
+.lab-map-tools button { border-radius: 7px; padding: 5px 9px; min-height: 34px; font-size: .85rem; font-weight: 650; }
+.lab-map-tools button[aria-pressed="true"] { color: #fff; background: var(--green); border-color: var(--green); }
+.lab-map-tools output { color: var(--muted); padding-left: 3px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.lab-add-help { margin: 6px 0 9px; color: var(--muted); font-size: .86rem; }
+.lab-results .group-explanation { min-height: 1.5em; }
+.scenario-link { display: inline-block; margin-top: 10px; font-size: .9rem; }
+.apps-compare, .scenario-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.apps-figure { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: #fff; }
+.apps-figure-label { display: flex; justify-content: space-between; align-items: baseline; gap: 7px 15px; flex-wrap: wrap; padding: 11px 14px; color: var(--ink); }
+.apps-figure-label strong { line-height: 1.15; font-size: 1.07rem; }
+.apps-figure-label span { color: var(--muted); font-size: .87rem; }
+.apps-chart { height: clamp(185px, 23vw, 245px); background: #21392f; }
+.apps-chart canvas { cursor: default; }
+.apps-figure figcaption { color: var(--muted); padding: 9px 13px; font-size: .88rem; }
+.figure-key { display: inline-block; width: 1.18rem; color: var(--accent); font-weight: 770; font-style: normal; }
+.apps-section { margin-top: 31px; scroll-margin-top: 16px; }
+.apps-section-title { margin-bottom: 11px; }
+.apps-section-title h2, .apps-choice h2 { margin: 0; font-size: clamp(1.45rem, 2.6vw, 1.8rem); line-height: 1.24; letter-spacing: -.025em; }
+.apps-section-title p { margin: 5px 0 0; color: var(--muted); }
+.scenario-card { padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.scenario-icon { display: grid; place-content: center; width: 30px; height: 30px; margin-bottom: 7px; border-radius: 6px; background: #f1eae0; color: #954b29; font-size: 1.1rem; }
+.scenario-card h3 { margin: 0; font-size: 1.09rem; }
+.scenario-card p { margin: 6px 0 10px; }
+.scenario-card dl { margin: 0; padding-top: 7px; border-top: 1px solid var(--line); }
+.scenario-card dl > div { display: grid; grid-template-columns: 5.2em 1fr; align-items: baseline; gap: 4px; font-size: .9rem; }
+.scenario-card dl > div + div { margin-top: 5px; }
+.scenario-card dt { font-weight: 670; }
+.scenario-card dd { margin: 0; color: var(--muted); }
+.apps-choice { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-top: 28px; padding: 17px 19px; border: 1px solid #cfdfd3; border-left: 3px solid #8e5f43; border-radius: 9px; background: #eaf1e8; }
+.apps-choice p { margin: 6px 0 0; color: var(--muted); }
+.apps-choice a { flex: none; font-size: .93rem; }
+.apps-sources { border-top: 1px solid var(--line); padding-top: 13px; }
+
+@media (max-width: 730px) {
+  .apps-page { padding-top: 23px; }
+  .apps-compare, .scenario-grid { grid-template-columns: 1fr; gap: 8px; }
+  .apps-choice { align-items: start; flex-direction: column; gap: 8px; }
+  .lab-plot { height: clamp(308px, 72vw, 460px); }
+  .scenario-lab .process-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scenario-lab .process-sidebar { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell header-inner">
+      <a class="brand" href="./wildfire-study.html"><span class="brand-mark" aria-hidden="true"><i></i></span>野火救援选址复现</a>
+      <nav class="apps-nav" aria-label="页面导航">
+        <a href="./wildfire-study.html#grouping">返回分区与部署演示</a>
+        <a href="./applications.html" aria-current="page">其他应用场景</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell apps-page">
+    <section class="apps-intro" aria-labelledby="apps-title">
+      <h1 id="apps-title">聚类方法的其他应用场景</h1>
+      <p>想把任务分得均衡，还是要从已有对象里挑出代表？用同一批合成点和四个应用例子，对照两种方法的输出。</p>
+      <div class="apps-jump" aria-label="跳转到应用案例">
+        <a href="#app-lab">打开交互演示</a>
+        <a href="#balanced">平衡 k-means 应用</a>
+        <a href="#medoids">k-medoids 应用</a>
+      </div>
+    </section>
+
+    <section id="app-lab" class="scenario-lab" aria-labelledby="lab-title">
+      <div class="apps-section-title">
+        <h2 id="lab-title">应用演示</h2>
+        <p>切换案例或修改数量，查看合成数据上的重新分组或选点过程。</p>
+      </div>
+      <div class="grouping-grid">
+        <aside class="process-sidebar" aria-label="应用演示任务栏">
+          <div class="process-sidebar-title">选择应用</div>
+          <div class="process-tabs" role="tablist" aria-label="应用案例">
+            <button type="button" id="lab-delivery" data-lab-case="delivery" role="tab" aria-controls="lab-panel" aria-selected="true">
+              <span class="process-icon" aria-hidden="true">⊞</span><span><strong>配送片区</strong><small>平衡 k-means</small></span>
+            </button>
+            <button type="button" id="lab-inspection" data-lab-case="inspection" role="tab" aria-controls="lab-panel" aria-selected="false" tabindex="-1">
+              <span class="process-icon" aria-hidden="true">▤</span><span><strong>巡检分工</strong><small>平衡 k-means</small></span>
+            </button>
+            <button type="button" id="lab-supply" data-lab-case="supply" role="tab" aria-controls="lab-panel" aria-selected="false" tabindex="-1">
+              <span class="process-icon" aria-hidden="true">◇</span><span><strong>社区物资点</strong><small>k-medoids</small></span>
+            </button>
+            <button type="button" id="lab-photos" data-lab-case="photos" role="tab" aria-controls="lab-panel" aria-selected="false" tabindex="-1">
+              <span class="process-icon" aria-hidden="true">▧</span><span><strong>照片代表</strong><small>k-medoids</small></span>
+            </button>
+          </div>
+        </aside>
+        <div class="process-main" id="lab-panel" role="tabpanel" aria-labelledby="lab-delivery">
+          <div class="group-card lab-body">
+            <h3 id="lab-case-title">配送片区划分</h3>
+            <form id="lab-settings" class="lab-settings" aria-label="演示参数">
+              <div>
+                <label for="lab-count" id="lab-count-label">配送地址数</label>
+                <input id="lab-count" type="number" min="12" max="180" value="120" required step="1">
+              </div>
+              <div>
+                <label for="lab-groups" id="lab-groups-label">班组数</label>
+                <input id="lab-groups" type="number" min="1" max="8" value="4" required step="1">
+              </div>
+              <div id="lab-presets" class="lab-presets" aria-label="快速试算">
+                <button type="button" data-lab-count="120" data-lab-groups="5">120 个地址 / 5 个班</button>
+                <button type="button" data-lab-count="140" data-lab-groups="4">140 个地址 / 4 个班</button>
+                <button type="button" data-lab-count="140" data-lab-groups="5">140 个地址 / 5 个班</button>
+              </div>
+            </form>
+            <p id="lab-feedback" class="lab-metrics" role="status" hidden></p>
+            <p id="lab-metrics" class="lab-metrics" aria-live="polite"></p>
+          </div>
+          <div class="process-player" aria-label="应用演示时间轴">
+            <div class="play-actions">
+              <button class="play-action" type="button" id="lab-play">▶ 播放过程</button>
+              <button class="frame-action" type="button" id="lab-prev">上一步</button>
+              <button class="frame-action" type="button" id="lab-next">下一步</button>
+            </div>
+            <div class="process-seek">
+              <label class="sr-only" for="lab-progress">应用演示进度</label>
+              <input id="lab-progress" type="range" min="0" max="1" value="0" step="1">
+              <output id="lab-frame" for="lab-progress">1 / 1</output>
+            </div>
+          </div>
+          <div class="group-card lab-body lab-results">
+            <div class="lab-map-tools" role="group" aria-label="地图加点工具">
+              <button type="button" id="lab-add-mode" class="frame-action" aria-pressed="false" aria-controls="lab-map"><span aria-hidden="true">＋</span> 点击加点</button>
+              <button type="button" id="lab-undo-point" class="frame-action" disabled>撤销上一个</button>
+              <button type="button" id="lab-clear-points" class="frame-action" disabled>清空自定义点</button>
+              <output id="lab-manual-count" aria-live="polite">已加 0 个点</output>
+            </div>
+            <p id="lab-add-help" class="lab-add-help">开启加点后，在图上点击即可添加。</p>
+            <p id="lab-add-status" class="sr-only" role="status"></p>
+            <div class="lab-plot">
+              <canvas id="lab-map" role="img" aria-label="配送地址分组模拟地图" aria-describedby="lab-add-help"></canvas>
+              <div id="lab-legend" class="group-overlay">圆点为配送地址 · 十字为质心</div>
+            </div>
+            <p id="lab-stage" class="group-explanation" aria-live="polite"></p>
+            <div id="lab-counts" class="group-values" aria-label="各组当前数量"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="apps-compare" aria-label="聚类结果对照">
+      <figure class="apps-figure">
+        <div class="apps-figure-label"><strong>平衡 k-means</strong><span>控制每组规模</span></div>
+        <div class="apps-chart"><canvas id="balanced-example" role="img" aria-label="12 个样本划分为三组，每组四个。十字标出由组内点坐标求平均得到的质心。"></canvas></div>
+        <figcaption><i class="figure-key cross" aria-hidden="true">+</i> 每组 4 个点。十字表示由组内点坐标求平均得到的质心。</figcaption>
+      </figure>
+      <figure class="apps-figure">
+        <div class="apps-figure-label"><strong>k-medoids</strong><span>从实际对象中选代表</span></div>
+        <div class="apps-chart"><canvas id="medoids-example" role="img" aria-label="12 个样本中选出三个真实点作为代表。星标是代表点，细线连接样本与最近代表点。"></canvas></div>
+        <figcaption><i class="figure-key star" aria-hidden="true">★</i> 星标是原有点中的代表，连线表示分配给最近代表点。</figcaption>
+      </figure>
+    </section>
+
+    <section class="apps-section" id="balanced" aria-labelledby="balanced-title">
+      <div class="apps-section-title">
+        <h2 id="balanced-title">平衡 k-means 应用</h2>
+        <p>适合既想让组内对象接近，又要给每组设置名额的任务。</p>
+      </div>
+      <div class="scenario-grid">
+        <article class="scenario-card">
+          <div class="scenario-icon" aria-hidden="true">⊞</div>
+          <h3>配送片区划分</h3>
+          <p>假设 120 个配送地址由 4 个班组负责，先按坐标划片，每组目标为 30 个地址。输出是每个地址对应的配送组。</p>
+          <dl><div><dt>主要约束</dt><dd>每组地址数</dd></div><div><dt>实际使用</dt><dd>送件量或服务时间差异大时，按预估工时设置容量。分组后再做组内路线规划。</dd></div></dl>
+          <a class="scenario-link" href="#app-lab" data-show-case="delivery">试运行配送分区</a>
+        </article>
+        <article class="scenario-card">
+          <div class="scenario-icon" aria-hidden="true">▤</div>
+          <h3>设施巡检分工</h3>
+          <p>把 72 个设备检查点分给 3 个小队。用归一化的平面坐标让邻近点尽量归为一组，并给每队分配约 24 个点。</p>
+          <dl><div><dt>主要约束</dt><dd>每队检查点数量</dd></div><div><dt>实际使用</dt><dd>设备检查耗时、道路阻隔和人员资质可纳入补充约束。</dd></div></dl>
+          <a class="scenario-link" href="#app-lab" data-show-case="inspection">试运行巡检分工</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="apps-section" id="medoids" aria-labelledby="medoids-title">
+      <div class="apps-section-title">
+        <h2 id="medoids-title">k-medoids 应用</h2>
+        <p>适合输出必须是已有样本或可实际使用的候选地点的任务。</p>
+      </div>
+      <div class="scenario-grid">
+        <article class="scenario-card">
+          <div class="scenario-icon" aria-hidden="true">◇</div>
+          <h3>社区物资点选择</h3>
+          <p>假设 12 个社区服务点都具备储存条件。从中选 3 个作为物资点，用步行路网时间计算各服务点到最近物资点的代价。</p>
+          <dl><div><dt>输出结果</dt><dd>3 个实际服务点及各点的分配关系</dd></div><div><dt>实际使用</dt><dd>若物资点有容量上限或居民点与设施候选集不同，可用相应的设施选址模型。</dd></div></dl>
+          <a class="scenario-link" href="#app-lab" data-show-case="supply">试运行物资点选择</a>
+        </article>
+        <article class="scenario-card">
+          <div class="scenario-icon" aria-hidden="true">▧</div>
+          <h3>相似图像的代表样本</h3>
+          <p>给大量巡检照片提取图像特征，用特征距离聚类。把每簇中的代表照片交给人工复核，复核时能看到原图。</p>
+          <dl><div><dt>输出结果</dt><dd>实际存在的照片和相似图像分组</dd></div><div><dt>实际使用</dt><dd>若审核必须覆盖罕见缺陷，可对相关样本另设保留名额。</dd></div></dl>
+          <a class="scenario-link" href="#app-lab" data-show-case="photos">试运行照片代表选择</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="apps-choice" aria-labelledby="together-title">
+      <div>
+        <h2 id="together-title">两种方法可以接起来</h2>
+        <p>例如先划分规模接近的配送片区，再在每个片区的现有站点里选代表站点。这与野火论文中先划扇区、再选中转节点的顺序一致。</p>
+      </div>
+      <a href="./wildfire-study.html#grouping">返回野火分区与部署演示</a>
+    </section>
+    <div class="source-rail apps-sources" aria-label="方法参考">
+      <a href="https://uef.cris.fi/en/publications/UEF-29241368">Malinen 与 Fränti 的平衡 k-means 论文</a>
+      <a href="https://onlinelibrary.wiley.com/doi/10.1002/9780470316801.ch2">Kaufman 与 Rousseeuw 的 PAM 方法</a>
+    </div>
+  </main>
+  <script>"use strict";
+
+const exampleGroups = [
+  [[13, 56], [25, 70], [29, 50], [38, 61]],
+  [[67, 63], [75, 40], [84, 52], [92, 66]],
+  [[113, 37], [126, 22], [135, 39], [145, 30]],
+];
+const examplePoints = exampleGroups.flat();
+const exampleColors = ["#cba7ef", "#f0bd68", "#56c7b7"];
+const exampleDistance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const means = exampleGroups.map(group => [0, 1].map(
+  axis => group.reduce((total, point) => total + point[axis], 0) / group.length,
+));
+
+function chooseRepresentatives(points) {
+  let bestCost = Infinity;
+  let best;
+  for (let a = 0; a < points.length - 2; a++) {
+    for (let b = a + 1; b < points.length - 1; b++) {
+      for (let c = b + 1; c < points.length; c++) {
+        const team = [points[a], points[b], points[c]];
+        const cost = points.reduce((sum, point) => sum + Math.min(...team.map(rep => exampleDistance(rep, point))), 0);
+        if (cost < bestCost) {
+          best = team;
+          bestCost = cost;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+const representatives = chooseRepresentatives(examplePoints);
+const representativeGroup = examplePoints.map(point => {
+  const distances = representatives.map(rep => exampleDistance(point, rep));
+  return distances.indexOf(Math.min(...distances));
+});
+
+function drawMark(ctx, x, y, color, star) {
+  ctx.beginPath();
+  if (star) {
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const r = i % 2 ? 4 : 9;
+      ctx[i ? "lineTo" : "moveTo"](x + r * Math.cos(a), y + r * Math.sin(a));
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "#25443a";
+    ctx.lineWidth = 1.4;
+  } else {
+    ctx.moveTo(x - 6, y);
+    ctx.lineTo(x + 6, y);
+    ctx.moveTo(x, y - 6);
+    ctx.lineTo(x, y + 6);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+  }
+  ctx.stroke();
+}
+
+function drawApplication(canvas, useMedoids) {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+  ctx.fillStyle = "#21392f";
+  ctx.fillRect(0, 0, width, height);
+  ctx.beginPath();
+  for (let x = width / 2 % 26; x < width; x += 26) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+  }
+  for (let y = height / 2 % 26; y < height; y += 26) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+  }
+  ctx.strokeStyle = "#e1eee223";
+  ctx.stroke();
+  const scale = Math.min((width - 46) / 132, (height - 55) / 48);
+  const project = ([x, y]) => [width / 2 + (x - 79) * scale, height / 2 - (y - 46) * scale];
+  const centers = useMedoids ? representatives : means;
+
+  examplePoints.forEach((point, index) => {
+    const group = useMedoids ? representativeGroup[index] : Math.floor(index / 4);
+    const color = exampleColors[group];
+    const [x, y] = project(point);
+    if (useMedoids && centers[group] !== point) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(...project(centers[group]));
+      ctx.strokeStyle = color + "9c";
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, 4.6, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  });
+  centers.forEach((point, group) => drawMark(ctx, ...project(point), exampleColors[group], useMedoids));
+}
+
+const balancedExample = document.getElementById("balanced-example");
+const medoidsExample = document.getElementById("medoids-example");
+const applicationResize = new ResizeObserver(() => {
+  drawApplication(balancedExample, false);
+  drawApplication(medoidsExample, true);
+});
+applicationResize.observe(balancedExample);
+applicationResize.observe(medoidsExample);
+</script>
+  <script>"use strict";
+
+function seededRandom(seed) {
+  let value = seed;
+  return () => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function appDistance2(a, b) {
+  return (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+}
+
+const appRoad = { river: .725, bridges: [.25, .75], minutes: 24 };
+
+function appWalkPath(a, b) {
+  if ((a.x < appRoad.river) === (b.x < appRoad.river)) {
+    return [a, { x: b.x, y: a.y }, b];
+  }
+  const [north, south] = appRoad.bridges;
+  const through = y => Math.abs(a.y - y) + Math.abs(b.y - y);
+  const crossing = through(north) <= through(south) ? north : south;
+  return [a, { x: a.x, y: crossing }, { x: b.x, y: crossing }, b];
+}
+
+function appWalkMinutes(a, b) {
+  const path = appWalkPath(a, b);
+  let units = 0;
+  for (let i = 1; i < path.length; i++) {
+    units += Math.abs(path[i].x - path[i - 1].x) + Math.abs(path[i].y - path[i - 1].y);
+  }
+  return appRoad.minutes * units;
+}
+
+function appPoints(type, count) {
+  const random = seededRandom({ delivery: 51, inspection: 102, supply: 206, photos: 253 }[type]);
+  if (type === "supply") {
+    const grid = Array.from({ length: 126 }, (_, i) => {
+      const column = i % 14;
+      const x = .075 + column * .1;
+      return { x, y: .10 + Math.floor(i / 14) * .10 };
+    });
+    for (let i = grid.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [grid[i], grid[j]] = [grid[j], grid[i]];
+    }
+    return grid.slice(0, count);
+  }
+  const clouds = [[.14, .30], [.37, .19], [.62, .33], [.81, .21], [.20, .72],
+    [.47, .58], [.60, .78], [.85, .72]];
+  return Array.from({ length: count }, (_, i) => {
+    const cx = Math.floor(random() * clouds.length);
+    const [a, b] = clouds[cx];
+    const u = (random() + random() - 1) * .21;
+    const v = (random() + random() - 1) * .25;
+    const limit = n => Math.max(.055, Math.min(.945, n));
+    if (type === "inspection") {
+      const row = Math.floor(i / 12);
+      return {
+        x: 1.45 * limit(.11 + (i % 12) * .071 + u * .17),
+        y: limit(.12 + (row % 10) * .084 + v * .13),
+      };
+    }
+    const x = limit(a + u);
+    const y = limit(b + v);
+    return { x: 1.45 * x, y, texture: limit((cx % 3) * .39 + random() * .22) };
+  });
+}
+
+function appPhotoGap(a, b) {
+  return Math.hypot((a.x - b.x) / 1.45, a.y - b.y, .52 * (a.texture - b.texture));
+}
+
+const appPointBounds = { left: .025, right: 1.425, bottom: .04, top: .96 };
+
+function appManualPoint(type, position) {
+  const x = Math.max(appPointBounds.left, Math.min(appPointBounds.right, position.x));
+  const y = Math.max(appPointBounds.bottom, Math.min(appPointBounds.top, position.y));
+  if (type === "photos") {
+    return { x, y, texture: .15 + .7 * ((x / 1.45 + y) / 2), manual: true };
+  }
+  if (type === "supply" && Math.abs(x - appRoad.river) < .028) {
+    const bank = appRoad.river + (x < appRoad.river ? -.05 : .05);
+    return { x: bank, y, manual: true };
+  }
+  return { x, y, manual: true };
+}
+
+function appCapacities(count, groups) {
+  return Array.from({ length: groups }, (_, i) => Math.floor(count / groups) + (i < count % groups ? 1 : 0));
+}
+
+function appBalanced(points, groups) {
+  const target = appCapacities(points.length, groups);
+  let winner = null;
+  let bestLoss = Infinity;
+  for (let restart = 0; restart < 4; restart++) {
+    let centers = [points[Math.floor(restart * points.length / 4)]];
+    while (centers.length < groups) {
+      const distances = points.map(point => Math.min(...centers.map(center => appDistance2(point, center))));
+      centers.push(points[distances.indexOf(Math.max(...distances))]);
+    }
+    const frames = [{ stage: "points" }, { stage: "seed", centers }];
+    let previous = [];
+    for (let round = 1; round <= 16; round++) {
+      const costs = points.flatMap(point => centers.map(center => appDistance2(point, center)));
+      const order = costs.map((_, i) => i).sort((a, b) => costs[a] - costs[b]);
+      const free = [...target];
+      const labels = Array(points.length).fill(-1);
+      for (const index of order) {
+        const site = Math.floor(index / groups);
+        const team = index % groups;
+        if (labels[site] === -1 && free[team] > 0) {
+          labels[site] = team;
+          free[team]--;
+        }
+      }
+      const sums = Array.from({ length: groups }, () => [0, 0]);
+      points.forEach((point, i) => {
+        sums[labels[i]][0] += point.x;
+        sums[labels[i]][1] += point.y;
+      });
+      centers = sums.map(([x, y], i) => ({ x: x / target[i], y: y / target[i] }));
+      const loss = points.reduce((total, point, i) => total + appDistance2(point, centers[labels[i]]), 0);
+      const frame = { stage: "round", round, centers, labels, cost: loss, counts: target };
+      frames.push(frame);
+      if (loss < bestLoss - 1e-10) {
+        bestLoss = loss;
+        winner = [...frames, { ...frame, stage: "balanced" }];
+      }
+      if (labels.every((label, i) => previous[i] === label)) break;
+      previous = labels;
+    }
+  }
+  return winner;
+}
+
+function appMedoids(points, groups, measure) {
+  const table = points.map(a => points.map(b => measure(a, b)));
+  const frames = [{ stage: "points" }];
+  let centerIds = [];
+
+  function pushFrame(stage) {
+    const counts = centerIds.map(() => 0);
+    let cost = 0;
+    const labels = table.map((row, i) => {
+      let selected = Math.max(0, centerIds.indexOf(i));
+      for (let j = 0; j < centerIds.length; j++) {
+        if (row[centerIds[j]] < row[centerIds[selected]]) selected = j;
+      }
+      cost += row[centerIds[selected]];
+      counts[selected]++;
+      return selected;
+    });
+    frames.push({ stage, centerIds: [...centerIds], centers: centerIds.map(i => points[i]),
+      labels, counts, cost });
+  }
+
+  const closest = points.map(() => Infinity);
+  for (let step = 0; step < groups; step++) {
+    let pick = -1;
+    let best = Infinity;
+    for (let candidate = 0; candidate < points.length; candidate++) {
+      if (centerIds.includes(candidate)) continue;
+      const cost = table.reduce((sum, row, i) => sum + Math.min(closest[i], row[candidate]), 0);
+      if (cost < best) {
+        best = cost;
+        pick = candidate;
+      }
+    }
+    centerIds.push(pick);
+    for (let i = 0; i < points.length; i++) closest[i] = Math.min(closest[i], table[i][pick]);
+    pushFrame("build");
+  }
+
+  while (true) {
+    let change = null;
+    let best = frames.at(-1).cost;
+    for (let slot = 0; slot < groups; slot++) {
+      const other = centerIds.filter((_, index) => index !== slot);
+      const fallback = table.map(row => Math.min(...other.map(id => row[id])));
+      for (let candidate = 0; candidate < points.length; candidate++) {
+        if (centerIds.includes(candidate)) continue;
+        const cost = table.reduce((sum, row, i) => sum + Math.min(fallback[i], row[candidate]), 0);
+        if (cost < best - 1e-8) {
+          best = cost;
+          change = [slot, candidate];
+        }
+      }
+    }
+    if (!change) break;
+    const [slot, candidate] = change;
+    const removed = centerIds[slot];
+    centerIds[slot] = candidate;
+    pushFrame("swap");
+    frames.at(-1).removed = removed;
+  }
+  pushFrame("medoids");
+  return frames;
+}
+</script>
+  <script>"use strict";
+
+const labCases = {
+  delivery: { title: "配送片区划分", count: 120, groups: 4, lo: 12, hi: 180, label: "配送地址数",
+    groupLabel: "班组数", item: "个配送地址", team: "个班组", cluster: "班组",
+    legend: "彩色点为配送地址 · 十字为组内质心 · 色块为各组点位范围" },
+  inspection: { title: "设施巡检分工", count: 72, groups: 3, lo: 12, hi: 120, label: "检查点数",
+    groupLabel: "小队数", item: "个检查点", team: "个小队", cluster: "小队",
+    legend: "彩色点为设备检查点 · 十字为组内质心 · 色块为各组点位范围" },
+  supply: { title: "社区物资点选择", count: 12, groups: 3, lo: 6, hi: 70, label: "社区服务点数",
+    groupLabel: "物资点数", item: "个服务点", team: "个物资点", cluster: "节点", medoids: true,
+    legend: "星标为选中的物资点 · 连线为最短步行路线 · 跨河须经桥梁" },
+  photos: { title: "相似图像的代表样本", count: 48, groups: 4, lo: 12, hi: 120, label: "照片数",
+    groupLabel: "代表照片数", item: "张照片", team: "张代表照片", cluster: "代表", medoids: true,
+    legend: "缩略图为合成照片 · 星标为代表 · 横向为主色特征，纵向为亮度特征" },
+};
+
+const labColors = ["#f4c66f", "#63d4ba", "#cba7f2", "#82c3ff", "#f4919e", "#bdda73", "#ffb183", "#d2d9ed"];
+const labText = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+const labDom = id => document.getElementById(id);
+const labTabs = [...document.querySelectorAll("[data-lab-case]")];
+const labCanvas = labDom("lab-map");
+const labMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const labState = { type: "delivery", selections: {}, manual: {}, adding: false, cursor: null,
+  points: [], frames: [], time: 0, current: -1, playing: 0, pending: 0 };
+
+function labManualPoints() {
+  if (!labState.manual[labState.type]) labState.manual[labState.type] = [];
+  return labState.manual[labState.type];
+}
+
+function labProjection(width, height) {
+  const scale = Math.min((width - 30) / 1.45, height - 38);
+  return {
+    project: p => [width / 2 + (p.x - .725) * scale, height / 2 - (p.y - .50) * scale],
+    unproject: (x, y) => ({ x: .725 + (x - width / 2) / scale, y: .50 - (y - height / 2) / scale }),
+  };
+}
+
+function labHull(points) {
+  if (points.length < 3) return points;
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  function half(list) {
+    const result = [];
+    for (const point of list) {
+      while (result.length >= 2 && cross(result.at(-2), result.at(-1), point) <= 0) result.pop();
+      result.push(point);
+    }
+    return result.slice(0, -1);
+  }
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+function labTrace(ctx, points, color, width) {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function labBackground(ctx, width, height, project) {
+  const type = labState.type;
+  ctx.fillStyle = type === "photos" ? "#263543" : "#264037";
+  ctx.fillRect(0, 0, width, height);
+  const vertical = Array.from({ length: 14 }, (_, i) => .075 + i * .10);
+  const horizontal = Array.from({ length: 9 }, (_, i) => .10 + i * .10);
+  if (type === "delivery" || type === "inspection") {
+    for (let j = 1; j < horizontal.length; j++) {
+      for (let i = 1; i < vertical.length; i++) {
+        const [x, y] = project({ x: vertical[i - 1] + .011, y: horizontal[j] - .012 });
+        const [right, bottom] = project({ x: vertical[i] - .011, y: horizontal[j - 1] + .012 });
+        const colors = type === "delivery" ? ["#314e41", "#365648", "#3a5949"] : ["#364b43", "#3b5247", "#42584d"];
+        ctx.fillStyle = colors[(i * 3 + j * 5 + i * j) % colors.length];
+        ctx.fillRect(x, y, right - x, bottom - y);
+      }
+    }
+  }
+  for (const x of vertical) {
+    labTrace(ctx, [project({ x, y: .04 }), project({ x, y: .96 })], "#d7e8d629", 1.2);
+  }
+  for (const y of horizontal) {
+    labTrace(ctx, [project({ x: .025, y }), project({ x: 1.425, y })], "#d7e8d629", 1.2);
+  }
+  if (type === "supply") {
+    const [x, top] = project({ x: appRoad.river - .028, y: .98 });
+    const [right, bottom] = project({ x: appRoad.river + .028, y: .02 });
+    ctx.fillStyle = "#3b7780";
+    ctx.fillRect(x, top, right - x, bottom - top);
+    for (const y of appRoad.bridges) {
+      labTrace(ctx, [project({ x: .025, y }), project({ x: 1.425, y })], "#d7e8d659", 1.25);
+      labTrace(ctx, [project({ x: appRoad.river - .055, y }), project({ x: appRoad.river + .055, y })], "#e9c58a", 4);
+    }
+    ctx.fillStyle = "#bbd8d6";
+    ctx.font = "12px system-ui";
+    ctx.fillText("河道", right + 5, top + 13);
+  }
+}
+
+function labSegment(points, extent) {
+  if (extent >= 1) return points;
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  let left = lengths.reduce((sum, n) => sum + n, 0) * extent;
+  const drawn = [points[0]];
+  for (let i = 0; i < lengths.length; i++) {
+    const next = points[i + 1];
+    if (left < lengths[i]) {
+      const p = points[i];
+      const fraction = left / lengths[i];
+      drawn.push([p[0] + (next[0] - p[0]) * fraction, p[1] + (next[1] - p[1]) * fraction]);
+      break;
+    }
+    drawn.push(next);
+    left -= lengths[i];
+  }
+  return drawn;
+}
+
+function labStar(ctx, x, y, color) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = -Math.PI / 2 + i * Math.PI / 5;
+    const size = i % 2 ? 5.8 : 11.5;
+    ctx[i ? "lineTo" : "moveTo"](x + Math.cos(angle) * size, y + Math.sin(angle) * size);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = "#1a302a";
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+}
+
+function labThumbnail(ctx, x, y, point, size, color) {
+  const hue = 17 + 257 * point.x / 1.45;
+  const left = x - .7 * size;
+  const top = y - .53 * size;
+  ctx.fillStyle = "hsl(" + hue + " 40% " + (24 + 57 * point.y) + "%)";
+  ctx.fillRect(left, top, 1.4 * size, 1.06 * size);
+  ctx.beginPath();
+  ctx.moveTo(left, top + size);
+  ctx.lineTo(left + .25 * size, top + (.69 - .4 * point.texture) * size);
+  ctx.lineTo(left + .58 * size, top + .69 * size);
+  ctx.lineTo(left + .92 * size, top + (.50 - .37 * point.texture) * size);
+  ctx.lineTo(left + 1.4 * size, top + size);
+  ctx.closePath();
+  ctx.fillStyle = "hsl(" + hue + " 51% " + (15 + 35 * point.y) + "%)";
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left, top, 1.4 * size, 1.06 * size);
+}
+
+function labDraw(frame, previous, t) {
+  const { width, height } = labCanvas.getBoundingClientRect();
+  if (width < 60 || height < 60) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(width * dpr);
+  const h = Math.round(height * dpr);
+  if (labCanvas.width !== w || labCanvas.height !== h) {
+    labCanvas.width = w;
+    labCanvas.height = h;
+  }
+  const ctx = labCanvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { project } = labProjection(width, height);
+  const points = labState.points;
+  const type = labState.type;
+  const medoids = labCases[type].medoids;
+  labBackground(ctx, width, height, project);
+
+  if (frame.labels && !medoids) {
+    frame.centers.forEach((_, g) => {
+      const hull = labHull(points.filter((p, i) => frame.labels[i] === g));
+      if (hull.length < 3) return;
+      ctx.beginPath();
+      hull.forEach((point, i) => ctx[i ? "lineTo" : "moveTo"](...project(point)));
+      ctx.closePath();
+      ctx.fillStyle = labColors[g] + "33";
+      ctx.strokeStyle = labColors[g] + "ac";
+      ctx.lineWidth = 1.2;
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  if (frame.centerIds) {
+    frame.labels.forEach((group, i) => {
+      const center = frame.centers[group];
+      if (center === points[i]) return;
+      const route = type === "supply" ? appWalkPath(points[i], center) : [points[i], center];
+      labTrace(ctx, labSegment(route.map(project), t), labColors[group] + "99", type === "supply" ? 2 : 1.05);
+    });
+  }
+
+  points.forEach((point, i) => {
+    const current = frame.labels ? labColors[frame.labels[i]] : "#c2d3cb";
+    const past = previous.labels ? labColors[previous.labels[i]] : "#c2d3cb";
+    const [x, y] = project(point);
+    if (type === "photos") {
+      const size = width < 480 ? 10 : 14;
+      labThumbnail(ctx, x, y, point, size, current);
+      return;
+    }
+    const radius = points.length > 135 ? 3.45 : points.length > 65 ? 4 : 5.25;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fillStyle = past;
+    ctx.fill();
+    if (past !== current) {
+      ctx.globalAlpha = t;
+      ctx.fillStyle = current;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = "#1a3228b0";
+    ctx.lineWidth = .8;
+    ctx.stroke();
+  });
+
+  frame.centers?.forEach((center, i) => {
+    const past = !medoids ? previous.centers?.[i] || center : center;
+    const [x, y] = project({ x: past.x + (center.x - past.x) * t, y: past.y + (center.y - past.y) * t });
+    if (medoids) labStar(ctx, x, y, labColors[i]);
+    else {
+      labTrace(ctx, [[x - 7, y], [x + 7, y]], "#f6f1e0", 2.5);
+      labTrace(ctx, [[x, y - 7], [x, y + 7]], "#f6f1e0", 2.5);
+    }
+    ctx.font = "bold 11px system-ui";
+    ctx.fillStyle = "#fcf9e9";
+    ctx.fillText(String(i + 1), x + 9, y - 7);
+  });
+
+  points.forEach((point, i) => {
+    if (!point.manual) return;
+    const [x, y] = project(point);
+    ctx.beginPath();
+    ctx.arc(x, y, frame.centerIds?.includes(i) || type === "photos" ? 14 : 8.5, 0, 2 * Math.PI);
+    ctx.strokeStyle = "#fff5d4";
+    ctx.lineWidth = 1.75;
+    ctx.stroke();
+  });
+  if (labState.adding && labState.cursor) {
+    const [x, y] = project(labState.cursor);
+    labTrace(ctx, [[x - 10, y], [x + 10, y]], "#fff5d4", 1.65);
+    labTrace(ctx, [[x, y - 10], [x, y + 10]], "#fff5d4", 1.65);
+  }
+}
+
+function labDescribe(frame) {
+  const item = labCases[labState.type];
+  const count = labState.points.length;
+  const k = labState.selections[labState.type].groups;
+  const descriptions = {
+    points: "准备点位。图上有 " + count + " " + item.item + "，接下来安排 " + k + " " + item.team + "。",
+    seed: "设置初始质心。每组有预先分配的名额，分配时跳过已经满员的组。",
+    round: "第 " + frame.round + " 轮。根据点到质心的距离和名额分组，再把质心移到组内点的平均位置。",
+    balanced: "分组完成。每个点都分到一组，组间点数最多相差 1。图中显示此次复现找到的组内平方距离较小的方案。",
+    build: "已选 " + frame.centers?.length + " / " + k + " 个代表点。每加入一个真实候选点，就重新分配其最接近的对象。",
+    swap: "尝试替换一个代表点。这次替换降低了所有对象到各自最近代表点的总代价。",
+    medoids: "选点完成。继续交换单个代表点已无法降低代价，保留当前 " + k + " " + item.team + "，并显示各组分配。",
+  };
+  const text = descriptions[frame.stage];
+  labDom("lab-stage").textContent = text;
+  labCanvas.setAttribute("aria-label", item.title + "。" + text);
+  labDom("lab-counts").replaceChildren(...(frame.counts || []).map((amount, i) => {
+    const chip = document.createElement("span");
+    const key = document.createElement("i");
+    key.className = "group-chip-color";
+    key.style.backgroundColor = labColors[i];
+    const value = document.createElement("strong");
+    value.textContent = amount + (labState.type === "photos" ? " 张" : " 个点");
+    chip.append(key, item.cluster + " " + (i + 1), value);
+    return chip;
+  }));
+}
+
+function labPaint(force = false) {
+  if (!labState.frames.length) return;
+  const last = labState.frames.length - 1;
+  const i = Math.min(last, Math.ceil(labState.time - 1e-7));
+  const frame = labState.frames[i];
+  const previous = labState.frames[Math.max(0, i - 1)];
+  const phase = Math.min(1, Math.max(0, (1 + labState.time - i) * 1.6));
+  if (i !== labState.current || force) {
+    labState.current = i;
+    labDom("lab-progress").max = last;
+    labDom("lab-progress").value = i;
+    labDom("lab-progress").setAttribute("aria-valuetext", "第 " + (i + 1) + " 步，共 " + (last + 1) + " 步");
+    labDom("lab-frame").textContent = (i + 1) + " / " + (last + 1);
+    labDom("lab-prev").disabled = !i;
+    labDom("lab-next").disabled = i === last;
+    labDescribe(frame);
+  }
+  labDraw(frame, previous, labMotion.matches ? 1 : phase * phase * (3 - 2 * phase));
+}
+
+function labPause() {
+  cancelAnimationFrame(labState.playing);
+  labState.playing = 0;
+  labDom("lab-play").textContent = "▶ 播放过程";
+}
+
+function labSeek(index) {
+  labPause();
+  labState.time = Math.min(labState.frames.length - 1, Math.max(0, index));
+  labPaint(true);
+}
+
+function labPlay() {
+  if (labState.playing) {
+    labPause();
+    return;
+  }
+  const last = labState.frames.length - 1;
+  if (labState.time >= last) labState.time = 0;
+  const offset = labState.time;
+  const start = performance.now();
+  const duration = Math.min(880, 9500 / last);
+  function tick(now) {
+    labState.time = Math.min(last, offset + Math.max(0, now - start - 200) / duration);
+    labPaint();
+    if (labState.time >= last) labPause();
+    else labState.playing = requestAnimationFrame(tick);
+  }
+  labState.playing = requestAnimationFrame(tick);
+  labDom("lab-play").textContent = "Ⅱ 暂停";
+}
+
+function labRecalculate(count, groups, replay) {
+  labPause();
+  const item = labCases[labState.type];
+  const manual = labManualPoints();
+  labState.selections[labState.type] = { count, groups };
+  labState.points = [...appPoints(labState.type, count - manual.length), ...manual];
+  labState.frames = item.medoids ? appMedoids(labState.points, groups,
+    labState.type === "supply" ? appWalkMinutes : appPhotoGap) : appBalanced(labState.points, groups);
+  const last = labState.frames.at(-1);
+  const range = [Math.min(...last.counts), Math.max(...last.counts)];
+  let result = range[0] === range[1] ? "每组 " + range[0] + " 个点" : "每组 " + range.join("–") + " 个点";
+  if (item.medoids) result = labState.type === "supply" ?
+    "平均步行 " + labText.format(last.cost / count) + " 分钟" :
+    "平均特征距离 " + labText.format(last.cost / count);
+  labDom("lab-metrics").textContent = [count + " " + item.item, groups + " " + item.team, result].join(" · ");
+  labUpdateAddControls();
+  labSeek(replay && !labMotion.matches ? 0 : labState.frames.length - 1);
+  if (replay && !labMotion.matches) labPlay();
+}
+
+function labSelect(type) {
+  clearTimeout(labState.pending);
+  labState.type = type;
+  labState.cursor = null;
+  const item = labCases[type];
+  const state = labState.selections[type] || item;
+  labTabs.forEach(tab => {
+    const selected = tab.dataset.labCase === type;
+    tab.tabIndex = selected ? 0 : -1;
+    tab.setAttribute("aria-selected", String(selected));
+  });
+  labDom("lab-panel").setAttribute("aria-labelledby", "lab-" + type);
+  labDom("lab-case-title").textContent = item.title;
+  labDom("lab-count-label").textContent = item.label;
+  labDom("lab-groups-label").textContent = item.groupLabel;
+  labDom("lab-legend").textContent = item.legend;
+  labDom("lab-presets").hidden = type !== "delivery";
+  labDom("lab-feedback").hidden = true;
+  const count = labDom("lab-count");
+  count.min = Math.max(item.lo, labManualPoints().length);
+  count.max = item.hi;
+  count.value = state.count;
+  const groups = labDom("lab-groups");
+  groups.max = Math.min(state.count, 8);
+  groups.value = state.groups;
+  labRecalculate(state.count, state.groups, false);
+}
+
+function labReadInputs() {
+  const count = labDom("lab-count");
+  const groups = labDom("lab-groups");
+  const feedback = labDom("lab-feedback");
+  if (!count.validity.valid) {
+    feedback.textContent = "请输入 " + count.min + " 到 " + count.max + " 之间的整数。";
+    feedback.hidden = false;
+    return null;
+  }
+  groups.max = Math.min(count.valueAsNumber, 8);
+  if (groups.valueAsNumber > Number(groups.max)) groups.value = groups.max;
+  if (!groups.validity.valid) {
+    feedback.textContent = "请输入 1 到 " + groups.max + " 之间的整数。";
+    feedback.hidden = false;
+    return null;
+  }
+  feedback.hidden = true;
+  return { count: count.valueAsNumber, groups: groups.valueAsNumber };
+}
+
+function labApplyInputs() {
+  clearTimeout(labState.pending);
+  const selection = labReadInputs();
+  if (selection) labRecalculate(selection.count, selection.groups, true);
+}
+
+function labUpdateAddControls() {
+  const manual = labManualPoints().length;
+  labDom("lab-count").min = Math.max(labCases[labState.type].lo, manual);
+  labDom("lab-groups").max = Math.min(labState.selections[labState.type].count, 8);
+  labDom("lab-undo-point").disabled = manual === 0;
+  labDom("lab-clear-points").disabled = manual === 0;
+  labDom("lab-manual-count").textContent = "已加 " + manual + " 个点";
+  labDom("lab-add-mode").setAttribute("aria-pressed", String(labState.adding));
+  labCanvas.dataset.adding = String(labState.adding);
+  labCanvas.tabIndex = labState.adding ? 0 : -1;
+  if (!labState.adding) {
+    labDom("lab-add-help").textContent = manual ? "白圈标记自定义点，点位总数包含这些点。" : "开启加点后，在图上点击即可添加。";
+    return;
+  }
+  const note = labState.type === "supply" ? "河道内的点会移到最近岸边。" :
+    labState.type === "photos" ? "点击特征图会新增一张合成照片。" : "";
+  labDom("lab-add-help").textContent = "点击图面加点。白圈标记自定义点。也可用方向键移动，按 Enter 落点。" + note;
+}
+
+function labToggleAdding() {
+  labState.adding = !labState.adding;
+  labState.cursor = null;
+  labUpdateAddControls();
+  labPaint();
+}
+
+function labAddPoint(raw) {
+  clearTimeout(labState.pending);
+  const selection = labReadInputs();
+  if (!selection) return;
+  const max = labCases[labState.type].hi;
+  if (selection.count >= max) {
+    const message = "该场景最多显示 " + max + " 个点。请先减少点数再添加。";
+    labDom("lab-add-status").textContent = message;
+    labDom("lab-add-help").textContent = message;
+    return;
+  }
+  const point = appManualPoint(labState.type, raw);
+  labManualPoints().push(point);
+  labDom("lab-count").value = selection.count + 1;
+  const message = labState.type === "supply" && Math.abs(raw.x - appRoad.river) < .028 ?
+    "已在最近岸边加点。" : "已添加自定义点。";
+  labDom("lab-add-status").textContent = message;
+  labRecalculate(selection.count + 1, selection.groups, Boolean(labState.playing));
+}
+
+function labRemovePoints(clear) {
+  clearTimeout(labState.pending);
+  const manual = labManualPoints();
+  if (!manual.length) return;
+  const current = labReadInputs() || labState.selections[labState.type];
+  const removed = clear ? manual.length : 1;
+  manual.splice(manual.length - removed, removed);
+  const count = Math.max(labCases[labState.type].lo, current.count - removed);
+  const groups = Math.min(count, current.groups);
+  labDom("lab-count").value = count;
+  labDom("lab-groups").max = Math.min(count, 8);
+  labDom("lab-groups").value = groups;
+  labDom("lab-feedback").hidden = true;
+  labDom("lab-add-status").textContent = clear ? "已清空自定义点。" : "已撤销最后一个自定义点。";
+  labRecalculate(count, groups, Boolean(labState.playing));
+}
+
+for (const tab of labTabs) {
+  tab.addEventListener("click", () => labSelect(tab.dataset.labCase));
+  tab.addEventListener("keydown", event => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = labTabs.indexOf(tab);
+    const offset = ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 1;
+    const target = event.key === "Home" ? labTabs[0] : event.key === "End" ? labTabs.at(-1) :
+      labTabs[(index + offset + labTabs.length) % labTabs.length];
+    labSelect(target.dataset.labCase);
+    target.focus();
+  });
+}
+for (const link of document.querySelectorAll("[data-show-case]")) {
+  link.addEventListener("click", () => labSelect(link.dataset.showCase));
+}
+for (const button of document.querySelectorAll("[data-lab-count]")) {
+  button.addEventListener("click", () => {
+    labDom("lab-count").value = button.dataset.labCount;
+    labDom("lab-groups").value = button.dataset.labGroups;
+    labApplyInputs();
+  });
+}
+labDom("lab-settings").addEventListener("input", () => {
+  clearTimeout(labState.pending);
+  labState.pending = setTimeout(labApplyInputs, 180);
+});
+labDom("lab-settings").addEventListener("submit", event => {
+  event.preventDefault();
+  labApplyInputs();
+});
+labDom("lab-play").addEventListener("click", labPlay);
+labDom("lab-prev").addEventListener("click", () => labSeek(labState.current - 1));
+labDom("lab-next").addEventListener("click", () => labSeek(labState.current + 1));
+labDom("lab-progress").addEventListener("input", event => labSeek(Number(event.target.value)));
+labDom("lab-add-mode").addEventListener("click", labToggleAdding);
+labDom("lab-undo-point").addEventListener("click", () => labRemovePoints(false));
+labDom("lab-clear-points").addEventListener("click", () => labRemovePoints(true));
+labCanvas.addEventListener("click", event => {
+  if (!labState.adding) return;
+  const { width, height, left, top } = labCanvas.getBoundingClientRect();
+  if (width < 60 || height < 60) return;
+  const { unproject } = labProjection(width, height);
+  labState.cursor = null;
+  labAddPoint(unproject(event.clientX - left, event.clientY - top));
+});
+labCanvas.addEventListener("keydown", event => {
+  if (!labState.adding) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    labToggleAdding();
+    labDom("lab-add-mode").focus();
+    return;
+  }
+  const cursor = labState.cursor || { x: .725, y: .50 };
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    labAddPoint(cursor);
+    return;
+  }
+  const direction = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  labState.cursor = {
+    x: Math.max(appPointBounds.left, Math.min(appPointBounds.right, cursor.x + .035 * direction[0])),
+    y: Math.max(appPointBounds.bottom, Math.min(appPointBounds.top, cursor.y + .035 * direction[1])),
+  };
+  labPaint();
+});
+new ResizeObserver(() => labPaint()).observe(labCanvas);
+labSelect("delivery");
+</script>
+</body>
+</html>

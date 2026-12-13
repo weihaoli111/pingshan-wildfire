@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f1">
+  <meta name="description" content="用深圳坪山的 50 米 GIS 网格和 OSM 数据进行山火救援无人机起降点排序、分区和中转节点部署。">
+  <title>深圳坪山山火案例 · 无人机起降点与中转节点</title>
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./case.css">
+  <script defer src="./pingshan-data.js"></script>
+  <script defer src="./model.js"></script>
+  <script defer src="./import.js"></script>
+  <script defer src="./map.js"></script>
+  <script defer src="./case.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell header-inner">
+      <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><i></i></span>野火救援选址复现</a>
+      <nav aria-label="页面导航">
+        <a href="#sandbox">部署地图</a>
+        <a href="#grouping">分区明细</a>
+        <a href="#ranking">候选排名</a>
+        <a href="#results">架次评估</a>
+        <a href="./wildfire-study.html">西昌论文复现</a>
+      </nav>
+    </div>
+  </header>
+  <main id="top" class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">深圳坪山山火案例</h1>
+        <p>无人机起降点选择与中转节点部署。修改火点、候选点数量或分区数，重新计算部署方案。</p>
+      </div>
+      <div class="case-note">
+        <strong id="case-label">50 m GIS 网格 · OpenStreetMap</strong>
+        <span id="case-detail">默认火点 22.70375°N，114.40686°E</span>
+      </div>
+    </section>
+    <section id="sandbox" class="workspace" aria-label="交互部署地图">
+      <div class="map-card">
+        <div class="mapbar">
+          <div class="segmented" role="group" aria-label="地图视图">
+            <button type="button" id="network" aria-pressed="true">中转部署</button>
+            <button type="button" id="rank-view" aria-pressed="false">候选排名</button>
+          </div>
+          <button type="button" class="action" id="pick-fire" aria-pressed="false">在地图上选火点</button>
+        </div>
+        <div class="map-stage">
+          <canvas id="map" aria-label="部署地图。可以拖动和缩放。旁边的表单也可设置火点。" tabindex="0">浏览器需要支持 Canvas。</canvas>
+          <div class="north" aria-hidden="true"><span>网格北</span><i></i></div>
+          <div class="scale" aria-hidden="true"><span id="scale-label">1 km</span><i id="scale-bar"></i></div>
+          <div class="map-zoom" role="group" aria-label="地图缩放">
+            <button type="button" id="zoom-in" aria-label="放大地图">+</button>
+            <button type="button" id="zoom-out" aria-label="缩小地图">−</button>
+            <button type="button" id="fit-map" aria-label="回到全图">⌂</button>
+          </div>
+          <span class="map-attribute" id="map-credit">© OpenStreetMap contributors</span>
+        </div>
+        <div class="legend" id="legend" aria-label="地图图例"></div>
+        <div class="layer-controls" aria-label="地图图层">
+          <label><input type="checkbox" id="layer-gis" checked> GIS 道路与铁路</label>
+          <label><input type="checkbox" id="layer-osm" checked> OSM 地物</label>
+          <label><input type="checkbox" id="layer-link" checked> 服务连线</label>
+        </div>
+      </div>
+      <aside class="panel" aria-labelledby="controls-heading">
+        <div class="panel-head">
+          <h2 id="controls-heading">场景与参数</h2>
+          <button type="button" id="reset" class="subtle">恢复坪山默认值</button>
+        </div>
+        <div class="field">
+          <label for="preset">火点预设</label>
+          <select id="preset">
+            <option value="center">坪山 · 默认火点</option>
+            <option value="north">坪山 · 北侧火点</option>
+            <option value="south">坪山 · 南侧火点</option>
+            <option value="custom">自定义坐标</option>
+          </select>
+        </div>
+        <form id="scenario" novalidate>
+          <div class="fields-two">
+            <div class="field"><label for="lon">经度（WGS84）</label><input id="lon" type="number" step="any" required></div>
+            <div class="field"><label for="lat">纬度（WGS84）</label><input id="lat" type="number" step="any" required></div>
+            <div class="field"><label for="top-n">候选点前 N 名</label><input id="top-n" type="number" min="1" step="1" value="100" required></div>
+            <div class="field"><label for="sector-n">分区数</label><input id="sector-n" type="number" min="1" max="24" step="1" value="4" required></div>
+          </div>
+          <div class="field">
+            <label for="ranking-method">排序方法</label>
+            <select id="ranking-method">
+              <option value="0">Min–Max CRITIC–TOPSIS</option>
+              <option value="1">秩百分位 CRITIC–TOPSIS</option>
+              <option value="2">熵权排序</option>
+            </select>
+          </div>
+          <details class="settings">
+            <summary>模型参数</summary>
+            <div class="fields-two">
+              <div class="field"><label for="window">响应窗口（min）</label><input id="window" type="number" min="0.1" max="1440" step="any" value="60" required></div>
+              <div class="field"><label for="pads">并行服务位</label><input id="pads" type="number" min="1" max="100" step="1" value="1" required></div>
+              <div class="field"><label for="service">服务时间（min）</label><input id="service" type="number" min="0.1" max="1440" step="any" value="2.5" required></div>
+              <div class="field"><label for="rail">铁路缓冲（m）</label><input id="rail" type="number" min="0" max="5000" step="any" value="50" required></div>
+            </div>
+          </details>
+          <button class="action primary" type="submit" id="calculate">重新计算</button>
+        </form>
+        <details class="settings import-settings" id="import-settings">
+          <summary>导入其他地区数据</summary>
+          <form id="import-form">
+            <div class="field"><label for="gis-file">GIS 网格（ZIP 或 CSV）</label><input id="gis-file" type="file" accept=".zip,.csv" required></div>
+            <div class="field"><label for="osm-file">OSM 底图（可选）</label><input id="osm-file" type="file" accept=".osm"></div>
+            <p class="map-help">ZIP 或 CSV 须含高程、坡度、地表分类和道路 / 铁路距离。<a href="./README.txt">查看字段格式</a></p>
+            <button type="submit" class="action" id="load-scene">导入并计算</button>
+          </form>
+        </details>
+        <p class="status" id="status" role="status" aria-live="polite">正在读取坪山 GIS 数据…</p>
+        <div class="comparison">
+          <div><span>入选 / 合格候选点</span><strong id="candidate-count">—</strong></div>
+          <div><span>中转节点 / 分区</span><strong id="relay-count">—</strong></div>
+        </div>
+      </aside>
+    </section>
+    <section id="grouping" class="section" aria-labelledby="grouping-title">
+      <div class="section-heading">
+        <div><h2 id="grouping-title">分区与中转节点数量</h2><p id="partition-info"></p></div>
+      </div>
+      <div class="formula-block" aria-label="论文第 13 页的节点数量公式">
+        <div><b>公式（10）</b><span id="formula-beta"></span></div>
+        <div><b>公式（11）</b><span>K<sub>s</sub> = min(4, max(1, ⌈n<sub>s</sub> / β⌉))</span></div>
+      </div>
+      <div class="table-wrap">
+        <table aria-label="各分区的中转节点计算">
+          <thead><tr><th scope="col">分区</th><th scope="col">候选点 n<sub>s</sub></th><th scope="col">代入公式（11）</th><th scope="col">中转节点 K<sub>s</sub></th><th scope="col">中转节点排名</th><th scope="col">最大服务点数</th></tr></thead>
+          <tbody id="sector-data"></tbody>
+        </table>
+      </div>
+      <p class="results-caption">节点从各区入选候选点中选取，服务关系按三维距离就近分配。单区最多选 4 个节点，单节点实际服务点数可能超过 β。</p>
+    </section>
+    <section id="ranking" class="section" aria-labelledby="ranking-title">
+      <div class="section-heading">
+        <div><h2 id="ranking-title">候选点排名</h2><p id="rank-note"></p></div>
+        <div class="pager"><button class="action" id="prev" type="button">上一页</button><span id="page-number"></span><button class="action" id="next" type="button">下一页</button></div>
+      </div>
+      <div id="site-details" class="site-info" hidden></div>
+      <div class="table-wrap">
+        <table aria-label="入选候选点">
+          <thead><tr><th scope="col">排名</th><th scope="col">得分</th><th scope="col">分区</th><th scope="col">服务节点</th><th scope="col">距火点</th><th scope="col">经纬度（WGS84）</th></tr></thead>
+          <tbody id="site-data"></tbody>
+        </table>
+      </div>
+      <details class="rank-stats">
+        <summary>指标权重与排名重合度</summary>
+        <div class="rank-layout">
+          <div class="table-wrap"><table class="small-table"><thead><tr><th>指标</th><th>CRITIC</th><th>秩百分位</th><th>熵权</th></tr></thead><tbody id="weight-data"></tbody></table></div>
+          <div class="table-wrap"><table class="small-table"><thead><tr><th>方法组合</th><th>共同点</th><th>Jaccard</th></tr></thead><tbody id="overlap-data"></tbody></table></div>
+        </div>
+      </details>
+    </section>
+    <section id="results" class="section" aria-labelledby="results-title">
+      <div class="section-heading">
+        <div><h2 id="results-title">架次效率模拟</h2><p>按论文的三维直线距离模型，比较当前场景的飞行和补给周期。</p></div>
+        <div class="segmented" role="group" aria-label="装载时间设置">
+          <button type="button" id="reload-diff" aria-pressed="true">差异装载</button>
+          <button type="button" id="reload-equal" aria-pressed="false">统一 5 min</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table aria-label="当前场景的平均架次效率">
+        <thead><tr><th scope="col">部署方式</th><th scope="col">样本数</th><th scope="col">平均首达（min）</th><th scope="col">平均周期（min）</th><th scope="col">平均每小时载荷量</th></tr></thead>
+        <tbody id="metric-data"></tbody>
+      </table></div>
+      <p class="results-caption" id="sortie-note"></p>
+    </section>
+    <section id="method" class="section method" aria-labelledby="method-title">
+      <div class="section-heading"><div><h2 id="method-title">数据与模型</h2><p>案例用于选址和部署方案模拟。选址范围、场地条件和航线需结合现场资料复核。</p></div></div>
+      <ol class="method-grid">
+        <li><h3>GIS 网格</h3><p>坪山高程、坡度、局部高差来自 Copernicus DEM GLO-30，地表类型采用 ESA WorldCover 2021，路铁距离采用 OSM / Geofabrik 2026-01-01 提取。</p></li>
+        <li><h3>候选筛选</h3><p>取距火点 2–5 km 环带内的森林网格，坡度 ≤20°，铁路缓冲默认 50 m。<span id="forest-mode"></span></p></li>
+        <li><h3>排名与分区</h3><p>综合坡度、局部高差、火点距离、道路距离和火点高差。按平衡 k-means 分区，并检查和修补邻域混杂。</p></li>
+        <li><h3>中转部署</h3><p>按论文公式（10）和（11）逐区计算节点数，再按三维距离做 k-medoids。组合较大时采用迭代近似求解。</p></li>
+      </ol>
+    </section>
+    <footer class="case-footer">
+      <a href="https://doi.org/10.3390/fire9080321">Zhang 等 · Fire 2026 · 论文原文</a>
+      <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+      <a href="./applications.html">聚类方法的其他应用</a>
+    </footer>
+  </main>
+</body>
+</html>

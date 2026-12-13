@@ -1,0 +1,45 @@
+.map-card { align-self: start; }
+.map-stage { height: clamp(410px, 57vh, 660px); background: #122c24; }
+.mapbar .action { white-space: nowrap; }
+.action { padding: 7px 11px; min-height: 36px; border: 1px solid #baccc0; border-radius: 7px; background: #fff; color: var(--green); font-size: .86rem; font-weight: 650; }
+.action:hover, .action[aria-pressed="true"] { background: #e6efe7; border-color: #789784; }
+.action.primary { width: 100%; background: var(--green); color: #fff; border-color: var(--green); }
+.action.primary:hover { background: #133b30; }
+.fields-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 9px; }
+.field input[type="number"], .field input[type="file"] { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 8px; min-height: 40px; color: var(--ink); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.settings { margin: 0 0 11px; border-top: 1px solid var(--line); }
+.settings summary, .rank-stats summary { padding: 7px 0; cursor: pointer; color: var(--green); font-weight: 650; font-size: .89rem; }
+.settings[open] summary { margin-bottom: 5px; }
+.import-settings { margin: 11px 0 0; }
+.import-settings .action { margin-top: 8px; width: 100%; }
+.status { color: var(--muted); margin: 8px 0 9px; font-size: .85rem; min-height: 1.35em; overflow-wrap: anywhere; }
+.status[data-tone="warning"], .status[data-tone="error"] { color: #934019; }
+.layer-controls { padding: 8px 15px 12px; display: flex; flex-wrap: wrap; gap: 4px 15px; color: var(--muted); font-size: .82rem; border-top: 1px solid #edf1e9; }
+.layer-controls label { display: inline-flex; gap: 5px; align-items: center; }
+.layer-controls input { accent-color: var(--green); }
+#map { touch-action: none; cursor: grab; }
+#map.dragging { cursor: grabbing; }
+#map.fire-picking { cursor: crosshair; }
+.map-zoom { display: grid; position: absolute; left: 12px; top: 12px; gap: 3px; }
+.map-zoom button { border: 1px solid #d7e0d6; border-radius: 5px; background: #f8fbf6; width: 31px; height: 31px; padding: 0; color: var(--green); font-size: 1.15rem; }
+.map-attribute { position: absolute; bottom: 0; right: 0; background: #112a23d9; padding: 3px 8px; color: #f2f7f2; font-size: .69rem; pointer-events: none; }
+.key.gis { width: 18px; border-top: 2px solid #8a7d5f; }
+.key.forest { width: 11px; height: 11px; border-radius: 2px; background: #356845; }
+.formula-block { margin-bottom: 13px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 28px; border-radius: 10px; background: var(--soft); }
+.formula-block > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.formula-block b { color: var(--green); font-size: .86rem; }
+.formula-block span { font-size: .94rem; font-variant-numeric: tabular-nums; }
+.sector-key { display: inline-block; width: .69em; height: .69em; margin-right: .5em; border: 1px solid #476256; border-radius: 50%; }
+.pager { display: flex; flex: none; align-items: center; gap: 9px; font-size: .87rem; color: var(--muted); }
+.site-info { padding: 11px 14px; margin: 0 0 12px; border: 1px solid var(--line); background: #f0f5ee; border-radius: 8px; font-size: .89rem; overflow-wrap: anywhere; }
+.site-info strong { display: inline-block; margin-right: 11px; }
+.rank-stats { margin-top: 10px; }
+.rank-stats[open] summary { margin-bottom: 5px; }
+.site-link { padding: 2px 4px; border: 0; background: none; font: inherit; color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+tr.current { background: #f4f8ee; }
+.case-footer { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 40px; padding: 14px 0 28px; border-top: 1px solid var(--line); font-size: .85rem; }
+@media (max-width: 700px) {
+  .map-stage { height: clamp(335px, 75vw, 510px); }
+  .formula-block { padding: 9px 12px; }
+  .case-footer { margin-top: 28px; }
+}
